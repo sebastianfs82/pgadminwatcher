@@ -1,0 +1,16 @@
+# Binaries
+/pgadminwatcher
+coverage.out
+
+# Go build cache
+*.test
+
+# Editor artifacts
+.DS_Store
+*.swp
+*.swo
+
+# Environment files (never commit secrets)
+.env
+.env.*
+!.env.example

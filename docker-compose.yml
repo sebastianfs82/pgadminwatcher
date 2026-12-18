@@ -1,0 +1,20 @@
+services:
+  pgadminwatcher:
+    image: ghcr.io/sebastianfs82/pgadminwatcher:latest
+    # build: .   # uncomment to build locally instead
+    environment:
+      # Required: base URL of your pgAdmin instance.
+      PGADMIN_URL: http://pgadmin:80
+      # Required: an internal pgAdmin account. Log in to pgAdmin with this same
+      # account: servers and saved passwords are only visible to their owner.
+      PGADMIN_EMAIL: ${PGADMIN_EMAIL}
+      PGADMIN_PASSWORD: ${PGADMIN_PASSWORD}
+      # Optional: group for containers without a pgadmin.group label.
+      PGADMIN_DEFAULT_GROUP: Servers
+      # Optional: delete managed entries when their container stops.
+      DELETE_ON_STOP: "false"
+      # Optional: log verbosity: debug | info | warn | error (default: info).
+      LOG_LEVEL: info
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
