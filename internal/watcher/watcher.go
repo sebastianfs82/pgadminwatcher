@@ -104,6 +104,12 @@ func (w *Watcher) handleEvent(ctx context.Context, event events.Message) {
 	case events.ActionStart:
 		w.logger.Debug("container started", "id", shortID, "name", name)
 		info, err := w.inspectContainer(ctx, string(event.Actor.ID))
+		if dockerclient.IsErrNotFound(err) {
+			// Short-lived containers (--rm) can be gone before they are inspected.
+			w.logger.Debug("container is already gone, skipping",
+				"id", shortID, "name", name)
+			return
+		}
 		if err != nil {
 			w.logger.Error("inspect container on start",
 				"id", shortID, "name", name, "error", err)
@@ -126,7 +132,11 @@ func (w *Watcher) handleEvent(ctx context.Context, event events.Message) {
 		// Inspect the stopped container to resolve the server name, which may
 		// differ from the container name when pgadmin.name is set.
 		srvName := name // fallback: container name == server name
-		if info, err := w.inspectContainer(ctx, string(event.Actor.ID)); err != nil {
+		if info, err := w.inspectContainer(ctx, string(event.Actor.ID)); dockerclient.IsErrNotFound(err) {
+			// Normal for containers removed right after they stop (--rm, recreate).
+			w.logger.Debug("container is already gone, using container name as server name",
+				"id", shortID, "name", name)
+		} else if err != nil {
 			w.logger.Warn("could not inspect container on die, using container name as server name",
 				"id", shortID, "name", name, "error", err)
 		} else {

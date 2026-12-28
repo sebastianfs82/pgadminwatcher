@@ -1,6 +1,7 @@
 package watcher
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -292,5 +293,40 @@ func TestReconcileRunning_SkipsOrphanCleanupWhenInspectFails(t *testing.T) {
 	}
 	if len(r.orphaned) != 0 {
 		t.Error("orphan cleanup must not run with an incomplete container list")
+	}
+}
+
+// notFoundErr is what the Docker client treats as a "no such container" error.
+type notFoundErr struct{}
+
+func (notFoundErr) Error() string { return "No such container" }
+func (notFoundErr) NotFound()     {}
+
+func TestHandleEvent_GoneContainerIsNotLogged(t *testing.T) {
+	for _, action := range []events.Action{events.ActionStart, events.ActionDie} {
+		d := newFakeDocker()
+		d.inspectFn = func(id string) (dockertypes.ContainerJSON, error) {
+			return dockertypes.ContainerJSON{}, notFoundErr{}
+		}
+		r := &fakeReconciler{}
+		w := newTestWatcher(d, r, true)
+		var buf bytes.Buffer
+		w.logger = slog.New(slog.NewTextHandler(&buf, nil)) // info level
+
+		w.handleEvent(context.Background(), events.Message{
+			Action: action,
+			Actor:  events.Actor{ID: "abc123def456789", Attributes: map[string]string{"name": "mydb"}},
+		})
+
+		if buf.Len() != 0 {
+			t.Errorf("%s: expected no log output, got %q", action, buf.String())
+		}
+		if len(r.reconciled) != 0 {
+			t.Errorf("%s: expected no reconcile calls, got %d", action, len(r.reconciled))
+		}
+		// The server must still be handled by its container name.
+		if action == events.ActionDie && (len(r.removed) != 1 || r.removed[0] != "mydb") {
+			t.Errorf("expected mydb to be removed, got %v", r.removed)
+		}
 	}
 }
